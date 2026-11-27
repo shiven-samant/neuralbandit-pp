@@ -19,11 +19,14 @@ is recovery from concept drift, which takes 75,000 to 350,000 rounds, because ne
 EXP3 weights nor the networks ever forget. We reproduce NeuralBandit3 on the Forest Cover
 Type benchmark and test two ways of forgetting on purpose: discounting the EXP3 weights,
 and a change-point detector that resets the weights and re-initializes the worst networks.
-With three seeds per configuration, the reset shortens adaptation time by 32\% when every
-class is relabelled and by 47\% when two classes swap, lowers post-drift regret by 15\% and
-2\%, raised no false alarm in 3 million stationary rounds, and costs nothing when the
-stream does not drift. Discounting also shortens adaptation, but it costs 3 to 4 points of
-stationary accuracy and does not combine with the reset. We also report a reproduction
+With three seeds per configuration, the result depends on the kind of drift. When the
+change is abrupt and rewards are noise-free, the reset shortens adaptation time by 32\%
+when every class is relabelled and by 47\% when two classes swap, lowers post-drift regret
+by 15\% and 2\%, and raised no false alarm in 3 million stationary rounds. With 10\% reward
+noise the reset makes no measurable difference, and when the drift is phased in gradually
+it fires several times per drift and raises post-drift regret by 3\%. Discounting costs 3
+to 4 points of stationary accuracy and never lowers regret outside the original protocol.
+We also report a reproduction
 issue: implemented literally, the importance-weighted update of the original algorithm
 reaches 58\% accuracy where the unweighted update reaches 78\%.
 \end{abstract}
@@ -57,11 +60,13 @@ contributions.
 \item Two forgetting mechanisms added to the committee, discounted EXP3 and a
   change-point reset, evaluated alone and together at identical compute
   (Section~\ref{sec:method}).
-\item A second drift regime in which only two classes swap, which tests whether a reset
-  throws away knowledge that is still correct (Section~\ref{sec:setup}).
+\item Three drift regimes beyond the original one: a partial drift in which only two
+  classes swap, noisy rewards, and a drift that is phased in gradually
+  (Section~\ref{sec:setup}). The last two are where forgetting stops helping.
 \end{itemize}
 The hypotheses were written down before the contribution runs. One is confirmed, one is
-half confirmed, and one is refuted; Section~\ref{sec:results} reports all three.
+half confirmed, and one is refuted; Section~\ref{sec:results} reports all three
+(Table~\ref{tab:hyp}).
 
 \section{Background}
 
@@ -141,6 +146,28 @@ thirds of the networks are kept, so the committee still holds whatever remains v
 
 We use $\delta = 0.02$, $\lambda = 50$ and a minimum of 1,000 rounds between alarms. These
 are the first values we tried. They were not tuned on any stream reported here.
+Figure~\ref{fig:algo} gives one round of the full policy.
+
+\begin{figure}
+\raggedright
+\textbf{One round of NeuralBandit3 with forgetting}
+\begin{enumerate}
+\item Observe the context $x_t$.
+\item For each action $k$, draw a model $m^k_t$ from that action's EXP3 weights.
+\item Score each action with its drawn network, $s^k = N^{m^k_t,k}(x_t)$.
+\item Play $\arg\max_k s^k$ with probability $1-\gamma$, otherwise a uniformly random action.
+\item Observe the reward $y_t$ of the played action $k_t$.
+\item Take one gradient step on the networks of all $M$ models for action $k_t$.
+\item \emph{Discount:} raise every EXP3 weight to the power $\rho$.
+\item Credit each action's drawn model with $y_t$ through the EXP3 update.
+\item \emph{Reset:} feed $y_t$ to the Page--Hinkley detector. On an alarm, set all EXP3
+  weights to uniform, re-initialize the worst third of each action's models, and restart
+  the detector.
+\end{enumerate}
+\caption{The policy. Steps 7 and 9 are the additions; with $\rho = 1$ and no detector this
+is the original NeuralBandit3.}
+\label{fig:algo}
+\end{figure}
 
 \section{Experimental Setup}
 \label{sec:setup}
@@ -156,7 +183,10 @@ protocol: 1,500,000 rounds, and every 500,000 rounds all labels shift circularly
 ($1 \to 2, \dots, 7 \to 1$). \emph{R3}, partial drift: 1,500,000 rounds, and every 300,000
 rounds the labels of lodgepole pine and ponderosa pine are swapped, then swapped back.
 These two classes cover 55\% of the rows; the networks of the other five actions stay
-correct. All randomness of a stream comes from its own seed, so every policy sees the same
+correct. \emph{R1}, noisy rewards: R0 with each observed reward flipped with probability
+0.1; accuracy is still measured against the true label. \emph{R2}, gradual drift: R0 with
+each relabelling phased in, so that over the 100,000 rounds after a drift point a linearly
+growing fraction of rounds uses the new labels. All randomness of a stream comes from its own seed, so every policy sees the same
 contexts and the same drift times for a given seed.
 
 \paragraph{Policies.} NeuralBandit3 uses the original committee of 15 models, hidden sizes
@@ -245,10 +275,10 @@ with discounting than without. We predicted the largest gain on R3 and found non
 confirmed and the cost did not appear. The reset lowers regret area by 15\% on R0 (38.4 to
 32.8) and adaptation time by 32\% (264,000 to 179,000). On R3 adaptation time falls by
 47\% (87,000 to 46,000) and regret area by 2\% (28.2 to 27.5), a difference of about two
-standard deviations with 3 seeds. The detector raised an alarm after every one of the 18
-drifts in these runs and none anywhere else, including 3,000,000 stationary rounds, so
+standard deviations with 3 seeds. In the R0 and R3 runs the detector raised an alarm after every one of the 18
+drifts and none anywhere else, including 3,000,000 stationary rounds, so
 stationary accuracy is identical to the baseline. The reset is the only variant that
-improves overall accuracy on both drifting streams (71.4 to 72.6 on R0, 73.6 to 73.9 on
+improves overall accuracy on both of these streams (71.4 to 72.6 on R0, 73.6 to 73.9 on
 R3). Figure~\ref{fig:r3} shows the partial-drift case.
 
 \paragraph{H3: reset plus discount beats either alone.} Refuted. The combination is worse
@@ -261,6 +291,57 @@ contributes only its stationary cost.
 \caption{R3, first drift: two classes covering 55\% of the rows swap at round 300,000.}
 \label{fig:r3}
 \end{figure}
+
+\subsection{Noisy and gradual drift}
+
+\begin{table*}
+\caption{The two harder regimes, same conventions as Table~\ref{tab:results}. No forgetting
+variant lowers regret area on either.}
+\label{tab:hard}
+\input{figures/table_results_hard}
+\end{table*}
+
+R0 and R3 are the favourable case for a detector: rewards are deterministic and the
+change is a cliff. Table~\ref{tab:hard} removes each of these in turn, and the gains
+disappear.
+
+\paragraph{R1, noisy rewards.} The reset still raises exactly one alarm per drift and none
+elsewhere, but regret area is unchanged (33.9 for the baseline, 33.8 with the reset) and
+the difference in adaptation time, 177,000 against 164,000 rounds, is inside one standard
+deviation. Discounting is worse than the baseline at both rates. The baseline itself has
+a lower regret area on R1 than on R0 (33.9 against 38.4). We did not investigate why; one
+candidate is that flipped rewards keep the networks away from saturated outputs, which
+makes them faster to retrain.
+
+\paragraph{R2, gradual drift.} Here forgetting hurts. With the reset, regret area rises
+from 44.8 to 46.2, about 3\%, and the detector fires 6.7 times per run on average for 2
+drifts. During a 100,000-round ramp accuracy keeps falling after each restart, so the
+detector alarms again, and every alarm re-initializes a third of the models and throws
+away the EXP3 weights that were starting to adapt (Figure~\ref{fig:r2}). Discounting
+raises regret area as well (45.8 and 46.7), and the combination is the worst variant at
+48.5. Adaptation times on R2 vary too much across seeds to rank the variants.
+
+\begin{figure}
+\includegraphics[width=\columnwidth]{figures/fig_r2_zoom}
+\caption{R2, first drift: the relabelling is phased in between rounds 500,000 and
+600,000. No NeuralBandit3 variant separates from the baseline, and the reset variants
+are slightly below it during the ramp.}
+\label{fig:r2}
+\end{figure}
+
+\begin{table}
+\caption{The pre-registered hypotheses and their outcomes.}
+\label{tab:hyp}
+\begin{tabular}{p{0.07\columnwidth}p{0.47\columnwidth}p{0.34\columnwidth}}
+\toprule
+ & hypothesis & outcome \\
+\midrule
+H1 & Discounting alone shortens recovery, most on partial drift & Half confirmed: adaptation time falls, regret area improves on R0 only \\
+H2 & A reset shortens recovery, at a cost in false alarms & Confirmed on R0 and R3 with no false alarms; no gain on R1; worse on R2 \\
+H3 & Reset plus discount beats either alone & Refuted on every stream \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Reading the recovery curves}
 
@@ -281,10 +362,12 @@ against the network updates.
 
 \section{Limitations}
 
-The study uses one dataset, three seeds per configuration, and two abrupt drift patterns.
-Gradual drift and noisy rewards, where a detector that waits for a cliff should do worse
-and discounting may do better, were planned and not run. The detector's zero false alarms
-is an observation about these streams, with deterministic rewards, and not a guarantee.
+The study uses one dataset and three seeds per configuration, so differences of one or
+two standard deviations should be read as suggestive. The detector settings were fixed
+before any run and never tuned; a higher threshold or a longer gap between alarms might
+avoid the repeated resets on gradual drift, and we did not test that. The absence of false
+alarms on the stationary stream is an observation about these streams and not a guarantee.
+Only one noise level and one ramp length were run.
 The swapped pair in R3 was chosen for its size, and a swap of two rare classes would be
 close to invisible in the reward stream. LinUCB was not tuned. Contextual Thompson
 sampling, the Banditron and NeuralBandit2 from the original comparison were not
@@ -294,11 +377,15 @@ the 2014 implementation in ways we could not identify.
 
 \section{Conclusion}
 
-Forgetting helps a neural bandit committee recover from drift, but the two ways of
-forgetting are not equivalent. A change-point reset is free when nothing changes and
-shortens recovery when something does. Discounting pays a permanent price for the same
-benefit and adds nothing once the reset is in place. The practical recommendation for
-NeuralBandit3 is the reset alone. The reproduction also shows that the importance-weighted
+Forgetting on purpose helps a neural bandit committee only for the kind of drift the
+original benchmark uses. When the change is abrupt and rewards are noise-free, a
+change-point reset shortens recovery and is free when nothing changes. With noisy rewards
+it makes no difference, and when the drift is gradual it resets repeatedly and does
+slightly worse than not forgetting at all. Discounting pays a permanent price in
+stationary accuracy and lowers regret only on the original protocol. The committee of
+NeuralBandit3 is more robust to drift than its reported adaptation times suggest, and the
+benchmark's single abrupt relabelling overstates what a forgetting mechanism can add. The
+reproduction also shows that the importance-weighted
 update needs care in practice: as written, its exploration steps are large enough to stop
 the networks from learning.
 
