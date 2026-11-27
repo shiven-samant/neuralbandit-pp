@@ -68,3 +68,35 @@ def test_adaptation_time():
     t = metrics.adaptation_time(c, 1000, window=100, plateau=500, tol=0.02)
     assert 380 <= t <= 400
     assert metrics.window_accuracy(c, 100)[999] == 1.0
+
+
+def test_policies_learn_synthetic():
+    from nbpp.algorithms import LinUCB, NeuralBandit3
+
+    X, y = streams.make_synthetic(n=3000, n_features=10, n_actions=4)
+    for make in (lambda s: LinUCB(s.n_features, s.n_actions, alpha=0.5),
+                 lambda s: NeuralBandit3(s.n_features, s.n_actions, hidden=(5, 25), lrs=(0.1, 1.0), gamma=0.05)):
+        s = streams.Stream(X, y, regime="r0", period=10**9)
+        out = run(make(s), s, 15_000)
+        # chance is 0.25
+        assert out["correct"][-3000:].mean() > 0.5
+
+
+def test_reset_fires_after_a_drift_not_before():
+    from nbpp.algorithms import NeuralBandit3
+
+    X, y = streams.make_synthetic(n=3000, n_features=10, n_actions=4)
+    s = streams.Stream(X, y, regime="r0", period=12_000)
+    pol = NeuralBandit3(s.n_features, s.n_actions, hidden=(5, 25), lrs=(0.1, 1.0), gamma=0.05, reset=True)
+    run(pol, s, 16_000)
+    assert pol.alarms and min(pol.alarms) > 12_000 and min(pol.alarms) < 14_000
+
+
+def test_discounted_exp3_forgets():
+    from nbpp.nonstationary import exp3
+
+    plain, disc = np.zeros((1, 2)), np.zeros((1, 2))
+    for lw, rho in ((plain, 1.0), (disc, 0.9)):
+        for _ in range(200):
+            exp3.update(lw, np.array([0]), exp3.probs(lw, 0.1), 1.0, 0.1, rho)
+    assert plain[0, 1] < disc[0, 1] < 0

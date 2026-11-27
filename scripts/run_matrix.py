@@ -1,0 +1,97 @@
+"""run the whole results matrix in parallel: python scripts/run_matrix.py [n_workers]
+
+writes results/summary.csv (one row per run) and results/curves.npz (window accuracy, sampled).
+covertype is downloaded and encoded once into data/.
+"""
+import os
+import sys
+from multiprocessing import Pool
+from pathlib import Path
+
+## one numpy thread per worker, the pool is the parallelism
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
+
+import numpy as np
+import pandas as pd
+
+from nbpp.algorithms import REGISTRY
+from nbpp.evaluation import metrics, streams
+from nbpp.evaluation.runner import run
+
+ROOT = Path(__file__).resolve().parent.parent
+SEEDS = [0, 1, 2]
+EVERY = 2000  # curve sampling step
+
+## table rows: label -> (policy key, args)
+VARIANTS = {
+    "linucb": ("linucb", {}),
+    "nb3": ("nb3", {}),
+    "nb3 +discount .9999": ("nb3", {"rho": 0.9999}),
+    "nb3 +discount .999": ("nb3", {"rho": 0.999}),
+    "nb3 +reset": ("nb3", {"reset": True}),
+    "nb3 +discount .999 +reset": ("nb3", {"rho": 0.999, "reset": True}),
+    "nb3 literal 1/P update": ("nb3", {"importance_weighted": True}),
+}
+## stream label -> (regime, stream args, rounds)
+STREAMS = {
+    "stationary": ("r0", {"period": 10**9}, 1_000_000),
+    "r0": ("r0", {}, 1_500_000),
+    # classes 1 and 2 (0-indexed) = 55% of rows: lodgepole pine <-> ponderosa pine
+    "r3": ("r3", {"pair": [1, 2]}, 1_500_000),
+}
+
+
+def data():
+    d = ROOT / "data"
+    if not (d / "bins94.npy").exists():
+        X, y = streams.load_covertype(str(d))
+        np.save(d / "bins94.npy", streams.encode_bins94(X))
+        np.save(d / "y.npy", y)
+    return np.load(d / "bins94.npy"), np.load(d / "y.npy")
+
+
+def one(job):
+    variant, stream_name, seed = job
+    key, args = VARIANTS[variant]
+    regime, sargs, rounds = STREAMS[stream_name]
+    X, y = data()
+    stream = streams.Stream(X, y, regime=regime, seed=seed, **sargs)
+    policy = REGISTRY[key](stream.n_features, stream.n_actions, seed=seed, **args)
+    out = run(policy, stream, rounds)
+    c, drifts = out["correct"], out["drift_times"]
+    # a recovery that never happens is counted as the full gap to the next drift
+    adapt = [min(metrics.adaptation_time(c, td), stream.period) for td in drifts]
+    alarms = getattr(policy, "alarms", [])
+    row = {
+        "variant": variant, "stream": stream_name, "seed": seed, "rounds": rounds,
+        "acc_last_100k": metrics.stationary_accuracy(c),
+        "acc_overall": float(c.mean()),
+        "post_drift_regret_area": metrics.post_drift_regret_area(c, drifts),
+        "adaptation_time": float(np.mean(adapt)) if adapt else np.nan,
+        "not_recovered": int(sum(a >= stream.period for a in adapt)),
+        "alarms": len(alarms),
+        "false_alarms": int(sum(not any(0 <= t - td < 50_000 for td in drifts) for t in alarms)),
+        "us_per_round": out["seconds_per_round"] * 1e6,
+        "nets_evaluated": out["nets_evaluated"], "nets_updated": out["nets_updated"], "params": out["params"],
+    }
+    return row, metrics.window_accuracy(c)[EVERY - 1::EVERY].astype(np.float32)
+
+
+def main(workers):
+    data()
+    jobs = [(v, s, seed) for s in STREAMS for v in VARIANTS for seed in SEEDS
+            if v != "nb3 literal 1/P update" or s == "stationary"]
+    rows, curves = [], {}
+    with Pool(workers) as pool:
+        for row, curve in pool.imap_unordered(one, jobs):
+            rows.append(row)
+            curves[f"{row['variant']}|{row['stream']}|{row['seed']}"] = curve
+            print(f"[{len(rows)}/{len(jobs)}] {row['stream']:10s} {row['variant']:28s} seed {row['seed']} "
+                  f"acc {row['acc_last_100k']:.3f} area {row['post_drift_regret_area']:.0f}", flush=True)
+            pd.DataFrame(rows).sort_values(["stream", "variant", "seed"]).to_csv(ROOT / "results/summary.csv", index=False)
+            np.savez_compressed(ROOT / "results/curves.npz", **curves)
+
+
+if __name__ == "__main__":
+    main(int(sys.argv[1]) if len(sys.argv) > 1 else 8)

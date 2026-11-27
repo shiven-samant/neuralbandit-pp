@@ -1,1 +1,1 @@
-"""network bodies. planned: mlp (the paper's one-hidden-layer net), ensemble (batched k x m committee as one tensor)."""
+"""network bodies: the batched k x m committee of one-hidden-layer sigmoid networks."""

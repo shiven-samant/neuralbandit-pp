@@ -4,7 +4,8 @@ regimes (brief section 3):
   r0  paper protocol: reward 1[correct], circular shift of all classes every `period`
   r1  r0 plus the reward flipped with probability `noise`
   r2  gradual drift: the new labelling applies to a growing fraction of rounds over `ramp`
-  r3  partial drift: two classes swap every `period`, the rest stay
+  r3  partial drift: two classes swap every `period`, the rest stay. `pair` fixes which two
+      (the swap then toggles on and off); without it a seeded pair is drawn at each drift
 """
 from dataclasses import dataclass
 
@@ -76,7 +77,7 @@ class Stream:
     (regime, seed) see the same contexts, the same drift times and the same reward noise.
     """
 
-    def __init__(self, X, y, regime="r0", seed=0, period=None, noise=None, ramp=None, n_actions=None):
+    def __init__(self, X, y, regime="r0", seed=0, period=None, noise=None, ramp=None, n_actions=None, pair=None):
         if regime not in DEFAULTS:
             raise ValueError(f"unknown regime {regime!r}, expected one of {sorted(DEFAULTS)}")
         d = DEFAULTS[regime]
@@ -88,6 +89,7 @@ class Stream:
         self.ramp = d["ramp"] if ramp is None else ramp
         self.n_actions = int(y.max()) + 1 if n_actions is None else n_actions
         self.n_features = X.shape[1]
+        self.pair = pair
         self.order = np.random.default_rng(seed).permutation(len(y))
         self._perms = [np.arange(self.n_actions)]
 
@@ -97,7 +99,7 @@ class Stream:
             prev, i = self._perms[-1], len(self._perms)
             if self.regime == "r3":
                 # a seeded pair per drift, so most of what the committee knows stays right
-                a, b = np.random.default_rng((self.seed, 3, i)).choice(self.n_actions, 2, replace=False)
+                a, b = self.pair or np.random.default_rng((self.seed, 3, i)).choice(self.n_actions, 2, replace=False)
                 swap = np.arange(self.n_actions)
                 swap[a], swap[b] = b, a
                 self._perms.append(swap[prev])
