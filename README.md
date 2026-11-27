@@ -19,12 +19,36 @@ The full plan, hypotheses and ablation table are in [docs/brief.md](docs/brief.m
 | policy interface, run loop | done |
 | streams r0 (paper), r1 (noisy), r2 (gradual), r3 (partial) | done, tested on synthetic data |
 | metrics (post-drift regret area, adaptation time, cumulative regret) | done |
-| nb1 / nb2 / nb3 reproduction | not started |
-| linucb, cts, banditron baselines | not started |
-| forgetting switches (discount, reset, replay) | not started |
-| ensemble exploration, single modern network | not started |
-| embedding contexts | not started |
-| paper | skeleton only |
+| nb3 reproduction (stationary 77.7%, paper 73%) | done |
+| linucb baseline (72.0%, paper 72%) | done |
+| forgetting: discounted exp3, page-hinkley reset | done |
+| results matrix: 7 variants x 3 streams x 3 seeds (57 runs) | done, `results/summary.csv` |
+| paper | first full draft, `paper/main.tex` |
+| nb1 / nb2, cts, banditron | not done (cut) |
+| replay, ensemble exploration, single modern network, embedding contexts | not done (cut) |
+| regimes r1 (noisy) and r2 (gradual) | implemented in the stream, not run |
+
+## Results
+
+Mean over 3 seeds; full table in [results/table.md](results/table.md).
+
+| policy | stationary acc % | r0 regret area (k) | r0 adaptation (k rounds) | r3 regret area (k) | r3 adaptation (k rounds) |
+|---|---|---|---|---|---|
+| linucb | 72.0 | 86.2 | 419.6 | 58.2 | 170.0 |
+| nb3 | 77.7 | 38.4 | 263.7 | 28.2 | 87.0 |
+| nb3 + discount .9999 | 74.8 | 34.3 | 149.3 | 29.0 | 43.2 |
+| nb3 + reset | 77.7 | 32.8 | 178.7 | 27.5 | 46.0 |
+| nb3 + discount .999 + reset | 73.8 | 35.8 | 183.6 | 32.6 | 72.1 |
+
+## Reproduction notes
+
+- The paper divides each network step by the played action's probability. Implemented
+  literally this reaches 58.1% after 1M stationary rounds; without the division, 77.7%.
+  The unweighted update is the default (`importance_weighted=False`).
+- Each action's EXP3 credits its drawn model with the played reward (`credit="all"`).
+- Bin edges are quantiles of the full dataset; every unit has a bias.
+- R3 swaps classes 1 and 2 (0-indexed), 55% of rows, every 300k rounds.
+- Page-Hinkley slack 0.02, threshold 50, not tuned. LinUCB alpha 1, not tuned.
 
 ## Layout
 
@@ -50,6 +74,8 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e ".[de
 .venv/bin/pytest -q
 .venv/bin/python scripts/run.py configs/smoke.yaml        # seconds, synthetic data
 .venv/bin/python scripts/run.py configs/r0_uniform.yaml   # downloads covertype to data/
+.venv/bin/python scripts/run_matrix.py 8                 # the 57-run matrix, about 40 min on 8 cores
+.venv/bin/python scripts/make_figures.py                 # table + figures from results/
 ```
 
 Every stream is seeded on its own, so two policies run with the same regime and seed see

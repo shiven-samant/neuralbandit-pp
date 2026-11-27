@@ -9,6 +9,7 @@ results/*
 !results/.gitkeep
 !results/summary.csv
 !results/curves.npz
+!results/table.md
 # dataset + embedding caches
 data/
 # latex build products
@@ -19,3 +20,4 @@ paper/*.bbl
 paper/*.blg
 paper/*.pdf
 paper/*.synctex.gz
+build/

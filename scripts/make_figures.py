@@ -44,8 +44,20 @@ def table(df):
         rows.append(r)
     t = pd.DataFrame(rows).set_index("variant")
     (ROOT / "results/table.md").write_text(t.to_markdown() + "\n")
-    tex = t.drop(columns=["n seeds"]).to_latex(escape=True).replace("±", r"$\pm$")
-    (FIG / "table_results.tex").write_text(tex)
+    # the paper's table: fewer columns than table.md so it fits a two-column page
+    cols = [("stationary", "acc_last_100k", 100), ("r0", "post_drift_regret_area", 1e-3), ("r0", "adaptation_time", 1e-3),
+            ("r0", "acc_overall", 100), ("r3", "post_drift_regret_area", 1e-3), ("r3", "adaptation_time", 1e-3),
+            ("r3", "acc_overall", 100)]
+    lines = [r"\begin{tabular}{lrrrrrrr}", r"\toprule",
+             r" & stationary & \multicolumn{3}{c}{R0: all classes shift} & \multicolumn{3}{c}{R3: two classes swap} \\",
+             r"\cmidrule(lr){3-5}\cmidrule(lr){6-8}",
+             r"policy & acc.\ \% & regret area & adapt.\ time & acc.\ \% & regret area & adapt.\ time & acc.\ \% \\",
+             r"\midrule"]
+    for v in ORDER:
+        cells = [ms(df[(df.variant == v) & (df.stream == s)], c, k).replace("±", r"$\pm$") for s, c, k in cols]
+        lines.append(" & ".join([v.replace("nb3", "NB3").replace("linucb", "LinUCB")] + cells) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    (FIG / "table_results.tex").write_text("\n".join(lines) + "\n")
     return t
 
 
@@ -66,7 +78,7 @@ def curves(df, npz, stream, variants, name, xlim=None):
     ax.set(xlabel="round (thousands)", ylabel="accuracy, trailing 10k rounds", ylim=(0, 0.85))
     if xlim:
         ax.set_xlim(*xlim)
-    ax.legend(fontsize=7, ncol=2, frameon=False, loc="lower right")
+    ax.legend(fontsize=7, ncol=3, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0))
     fig.tight_layout()
     fig.savefig(FIG / f"{name}.pdf")
     fig.savefig(FIG / f"{name}.png", dpi=160)
