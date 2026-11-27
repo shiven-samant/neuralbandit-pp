@@ -1,0 +1,56 @@
+\documentclass[sigconf,nonacm]{acmart}
+\usepackage{booktabs}
+
+\title{Forgetting on Purpose: Drift-Aware Committees for Neural Contextual Bandits}
+\author{Shiven Samant}
+\affiliation{\institution{Columbia University}\city{New York}\country{USA}}
+\email{ss7480@columbia.edu}
+
+\begin{document}
+
+\begin{abstract}
+% the submitted project abstract (docs/brief.md); numbers to be added once results exist
+NeuralBandit (Allesiardo, F\'eraud and Bouneffouf, 2014) addresses the contextual bandit
+problem by training one small neural network per action online to predict reward from
+context, and by using EXP3 to choose, at each round, among a committee of networks with
+different hyperparameters. Its weakest result is recovery from concept drift: the committee
+needs 75,000 to 350,000 rounds to stabilize, because neither the EXP3 weights nor the
+networks ever forget. We propose a committee that forgets on purpose. TODO: results.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+% the problem, the 2014 method, one limitation with the paper's own number, one claim
+
+\section{Background}
+% contextual bandits, exp3, nb1-3 with the importance-weighted update
+
+\section{Related Work}
+% non-stationary bandits; neural bandits and ensemble exploration; tabular-to-text representations
+
+\section{Method}
+\subsection{Forgetting: discount, reset, replay}
+\subsection{Ensemble exploration (ablation)}
+\subsection{Embedding contexts}
+
+\section{Experimental Setup}
+% data, regimes r0-r3, baselines, compute matching, common random numbers, metrics, pinned choices
+
+\section{Results}
+\subsection{Reproduction and the single-network check}
+\subsection{Forgetting}
+% table 2 + recovery curves
+\subsection{Exploration ablation}
+\subsection{Input representation}
+\subsection{Cost}
+
+\section{Limitations}
+% one dataset family, no regret bound, detector thresholds tuned on the same streams
+
+\section{Conclusion}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+\end{document}
