@@ -1,6 +1,9 @@
 \documentclass[sigconf,nonacm]{acmart}
 \usepackage{booktabs}
 
+%% every number in this paper is produced by scripts/make_figures.py from results/summary.csv
+%% (see results/table.md). if the matrix is re-run, update the text from that file.
+
 \title{Forgetting on Purpose: Drift-Aware Committees for Neural Contextual Bandits}
 \author{Shiven Samant}
 \affiliation{\institution{Columbia University}\city{New York}\country{USA}}
@@ -9,46 +12,299 @@
 \begin{document}
 
 \begin{abstract}
-% the submitted project abstract (docs/brief.md); numbers to be added once results exist
-NeuralBandit (Allesiardo, F\'eraud and Bouneffouf, 2014) addresses the contextual bandit
-problem by training one small neural network per action online to predict reward from
-context, and by using EXP3 to choose, at each round, among a committee of networks with
-different hyperparameters. Its weakest result is recovery from concept drift: the committee
-needs 75,000 to 350,000 rounds to stabilize, because neither the EXP3 weights nor the
-networks ever forget. We propose a committee that forgets on purpose. TODO: results.
+NeuralBandit (Allesiardo, F\'eraud and Bouneffouf, 2014) solves the contextual bandit
+problem with one small neural network per action, trained online, and uses EXP3 to choose
+among a committee of networks with different hyperparameters. Its weakest reported result
+is recovery from concept drift, which takes 75,000 to 350,000 rounds, because neither the
+EXP3 weights nor the networks ever forget. We reproduce NeuralBandit3 on the Forest Cover
+Type benchmark and test two ways of forgetting on purpose: discounting the EXP3 weights,
+and a change-point detector that resets the weights and re-initializes the worst networks.
+With three seeds per configuration, the reset shortens adaptation time by 32\% when every
+class is relabelled and by 47\% when two classes swap, lowers post-drift regret by 15\% and
+2\%, raised no false alarm in 3 million stationary rounds, and costs nothing when the
+stream does not drift. Discounting also shortens adaptation, but it costs 3 to 4 points of
+stationary accuracy and does not combine with the reset. We also report a reproduction
+issue: implemented literally, the importance-weighted update of the original algorithm
+reaches 58\% accuracy where the unweighted update reaches 78\%.
 \end{abstract}
 
 \maketitle
 
 \section{Introduction}
-% the problem, the 2014 method, one limitation with the paper's own number, one claim
+
+A contextual bandit sees a context, picks one of $K$ actions, and observes the reward of
+that action only. Classical methods such as LinUCB \cite{li2010contextual} and linear
+Thompson sampling \cite{agrawal2013thompson} assume that the expected reward is linear in
+the context and that this relationship does not change. NeuralBandit
+\cite{allesiardo2014neural} drops both assumptions. It trains one multilayer perceptron per
+action online, and, because good hyperparameters cannot be tuned in advance on a stream,
+it trains a committee of networks with different hidden sizes and learning rates and lets
+the adversarial bandit algorithm EXP3 \cite{auer2002nonstochastic} pick among them.
+
+On the Forest Cover Type benchmark the original paper shows that linear methods collapse
+after a concept drift while the committee recovers. The recovery is slow, however: the
+authors report between 75,000 and 350,000 rounds to stabilize after each drift. The cause
+is structural. EXP3 weights accumulate over the whole history, so a model that was good
+before the drift keeps being selected after it, and every network keeps the mapping it
+learned until gradient steps slowly overwrite it. Nothing in the method forgets.
+
+This paper asks whether forgetting on purpose fixes that, and at what price. We make three
+contributions.
+\begin{itemize}
+\item A reproduction of NeuralBandit3 and LinUCB on the original protocol, with seeds,
+  confidence bands and every unspecified choice pinned (Section~\ref{sec:repro}). The
+  reproduction surfaces one issue with the importance-weighted update.
+\item Two forgetting mechanisms added to the committee, discounted EXP3 and a
+  change-point reset, evaluated alone and together at identical compute
+  (Section~\ref{sec:method}).
+\item A second drift regime in which only two classes swap, which tests whether a reset
+  throws away knowledge that is still correct (Section~\ref{sec:setup}).
+\end{itemize}
+The hypotheses were written down before the contribution runs. One is confirmed, one is
+half confirmed, and one is refuted; Section~\ref{sec:results} reports all three.
 
 \section{Background}
-% contextual bandits, exp3, nb1-3 with the importance-weighted update
+
+\paragraph{Contextual bandits.} At round $t$ the learner observes a context
+$x_t \in \mathbb{R}^d$, plays an action $k_t \in \{1,\dots,K\}$, and receives a reward
+$y_{t,k_t} \in \{0,1\}$. The rewards of the other actions stay hidden. Regret is the
+reward lost against a reference policy that knows the best action for each context.
+
+\paragraph{NeuralBandit1.} Each action $k$ has its own network $N^k$ with one hidden layer
+of sigmoid units and a sigmoid output that predicts the reward of playing $k$ in context
+$x$. The learner plays $\hat{k}_t = \arg\max_k N^k(x_t)$ with probability $1-\gamma$ and a
+uniformly random action otherwise, so that
+$P_t(k) = (1-\gamma)\,\mathbf{1}[k=\hat{k}_t] + \gamma/K$. Only the played action's network
+is updated, by one backpropagation step on the squared error, and the original algorithm
+divides that step by $P_t(k_t)$ so that its expectation equals the full-information
+update.
+
+\paragraph{EXP3.} Given $M$ experts, EXP3 keeps a weight $w^m$ per expert, draws expert
+$m$ with probability $p^m = (1-\gamma_{\text{model}})\,w^m/\sum_i w^i + \gamma_{\text{model}}/M$,
+and multiplies the drawn expert's weight by $\exp(\gamma_{\text{model}}\, y / (p^m M))$.
+
+\paragraph{NeuralBandit3.} A model is one hyperparameter setting. NeuralBandit3 runs one
+EXP3 instance per action over the $M$ models. Each round it draws one model per action,
+scores each action with its drawn model's network, plays as in NeuralBandit1, and updates
+the networks of all $M$ models for the played action. Because the choice of model is made
+separately for each action, one network stuck in a bad local minimum cannot poison the
+whole committee.
 
 \section{Related Work}
-% non-stationary bandits; neural bandits and ensemble exploration; tabular-to-text representations
+
+\paragraph{Non-stationary bandits.} Three families of methods handle changing rewards:
+discounting old observations, restricting estimates to a sliding window, and detecting
+the change and restarting. Discounted and sliding-window UCB are analysed for switching
+bandits by Garivier and Moulines \cite{garivier2011upper}; Besbes et al.\
+\cite{besbes2014stochastic} bound regret in terms of the total variation of the rewards.
+Change detection goes back to Page's test \cite{page1954continuous} and is a standard tool
+in the concept-drift literature \cite{gama2014survey}. Our two mechanisms are the first
+and third families applied to the model-selection layer of a neural committee.
+
+\paragraph{Neural bandits.} Later neural contextual bandits replace
+$\epsilon$-greedy exploration with confidence bounds or posterior sampling built from the
+network's gradients, as in NeuralUCB \cite{zhou2020neural} and Neural Thompson Sampling
+\cite{zhang2021neural}, and recover regret guarantees that NeuralBandit gave up. These
+methods assume a stationary reward function. We keep the 2014 exploration scheme and
+change only what the method remembers. The Banditron \cite{kakade2008banditron}, a
+baseline in the original paper, is the opposite extreme: a single perceptron that adapts
+almost instantly and plateaus low.
 
 \section{Method}
-\subsection{Forgetting: discount, reset, replay}
-\subsection{Ensemble exploration (ablation)}
-\subsection{Embedding contexts}
+\label{sec:method}
+
+Both mechanisms act on NeuralBandit3 and leave the networks, the exploration rule and the
+compute per round unchanged.
+
+\subsection{Discounted EXP3}
+
+Before each update every EXP3 weight is raised to a power $\rho < 1$:
+\[
+w^i_{t+1} = (w^i_t)^{\rho}\,\exp\!\Big(\gamma_{\text{model}}\,
+  \frac{\mathbf{1}[i=m_t]\,y_t}{p^i_t\,M}\Big).
+\]
+In log space this is a geometric decay, so credit earned $n$ rounds ago counts
+$\rho^n$ and the memory of the model-selection layer is about $1/(1-\rho)$ rounds. With
+$\rho = 1$ this is the original EXP3. We test $\rho = 0.9999$ and $\rho = 0.999$, a memory
+of 10,000 and 1,000 rounds.
+
+\subsection{Change-point reset}
+
+A Page--Hinkley detector watches the stream of observed rewards $y_1, y_2, \dots$ for a
+drop in their mean. With $\bar{y}_t$ the running mean since the last reset and a slack
+$\delta$, it accumulates $c_t = \sum_{s \le t} (\bar{y}_s - y_s - \delta)$ and raises an
+alarm when $c_t - \min_{s \le t} c_s$ exceeds a threshold $\lambda$. While accuracy is
+flat or rising, $c_t$ drifts down and nothing happens. On an alarm the policy forgets in
+two ways: all EXP3 weights return to uniform, and for each action the third of the models
+with the lowest EXP3 weight is re-initialized. The detector then restarts. The other two
+thirds of the networks are kept, so the committee still holds whatever remains valid.
+
+We use $\delta = 0.02$, $\lambda = 50$ and a minimum of 1,000 rounds between alarms. These
+are the first values we tried. They were not tuned on any stream reported here.
 
 \section{Experimental Setup}
-% data, regimes r0-r3, baselines, compute matching, common random numbers, metrics, pinned choices
+\label{sec:setup}
+
+\paragraph{Data.} Forest Cover Type \cite{blackard1999comparative} has 581,012 rows, 54
+features and 7 classes. Following the original paper, each of the 10 continuous features
+is recoded into 5 equal-frequency one-hot bins, which with the 44 binary features gives a
+94-dimensional binary context. The classes are the actions and the reward is 1 when the
+played action equals the label. The rows are shuffled once per seed and played in a loop.
+
+\paragraph{Streams.} \emph{Stationary}: 1,000,000 rounds, no drift. \emph{R0}, the original
+protocol: 1,500,000 rounds, and every 500,000 rounds all labels shift circularly
+($1 \to 2, \dots, 7 \to 1$). \emph{R3}, partial drift: 1,500,000 rounds, and every 300,000
+rounds the labels of lodgepole pine and ponderosa pine are swapped, then swapped back.
+These two classes cover 55\% of the rows; the networks of the other five actions stay
+correct. All randomness of a stream comes from its own seed, so every policy sees the same
+contexts and the same drift times for a given seed.
+
+\paragraph{Policies.} NeuralBandit3 uses the original committee of 15 models, hidden sizes
+$\{1, 5, 25, 50, 100\}$ times learning rates $\{0.01, 0.1, 1\}$, with $\gamma = 0.005$ and
+$\gamma_{\text{model}} = 0.1$. All NeuralBandit3 variants evaluate 22 networks and update
+15 per round, with 365,001 parameters, so the comparison between them is compute-matched
+by construction. LinUCB uses disjoint linear models with $\alpha = 1$, not tuned.
+
+\paragraph{Metrics.} With $a_t$ the accuracy over the trailing 10,000 rounds:
+\emph{post-drift regret area} is $\sum (1 - a_t)$ over the 100,000 rounds after a drift,
+averaged over drifts, and is the primary metric. \emph{Adaptation time} is the first round
+after a drift at which $a_t$ is within 2 points of the mean accuracy over the 50,000
+rounds before it; a policy that never gets there is assigned the time to the next drift.
+We also report accuracy over the last 100,000 rounds of the stationary stream and overall
+accuracy on the drifting streams. Each configuration is run with 3 seeds, and we report
+the mean and standard deviation across seeds.
+
+\paragraph{Pinned choices.} The original paper leaves several details open. Ours are:
+bin edges are the quantiles of the full dataset; every unit has a bias, initialized like
+the weights, uniformly in $(-0.5, 0.5)$; EXP3 receives the raw 0/1 reward; each action's
+EXP3 instance credits its drawn model with the reward of the played action; and the
+network step is not divided by $P_t(k_t)$, for the reason given next.
 
 \section{Results}
-\subsection{Reproduction and the single-network check}
+\label{sec:results}
+
+\begin{table*}
+\caption{Mean $\pm$ standard deviation over 3 seeds. Stationary accuracy is over the last
+100,000 rounds. Regret area and adaptation time are in thousands of rounds; lower is
+better. Adaptation time is capped at the time to the next drift.}
+\label{tab:results}
+\input{figures/table_results}
+\end{table*}
+
+\subsection{Reproduction}
+\label{sec:repro}
+
+On the stationary stream LinUCB reaches 72.0\%, which matches the 72\% of the original
+paper. NeuralBandit3 reaches 77.7\%, above the reported 73\%
+(Figure~\ref{fig:stationary}). On R0 the reproduction shows the published behaviour:
+LinUCB collapses at the first drift and in one of the two drifts per run never returns to
+its earlier level, while NeuralBandit3 recovers in 264,000 rounds on average, inside the
+published range of 75,000 to 350,000 (Figure~\ref{fig:r0}).
+
+\paragraph{The importance-weighted update.} Implemented as written, the update divides
+each step by the probability of the played action. On an exploration round that
+probability is $\gamma/K \approx 0.0007$, so the step is multiplied by about 1,400. In our
+implementation those steps saturate the sigmoid units of every model for that action.
+After 1,000,000 stationary rounds the literal version reaches 58.1\% $\pm$ 2.6, and in a
+500,000-round check it stayed within a few points of the majority-class rate of 49\%. Without the division
+the same code reaches 77.7\%. We therefore use the unweighted update everywhere else and
+report the literal version as its own row. We cannot tell from the paper whether the 2014
+implementation clipped or normalized this step; the gap to its reported 73\% suggests it
+did not behave like our literal version.
+
+\begin{figure}
+\includegraphics[width=\columnwidth]{figures/fig_stationary}
+\caption{Stationary stream. Accuracy over the trailing 10,000 rounds, mean and one
+standard deviation over 3 seeds.}
+\label{fig:stationary}
+\end{figure}
+
+\begin{figure*}
+\includegraphics[width=0.8\textwidth]{figures/fig_r0}
+\caption{R0: all seven classes are relabelled at the dotted lines. LinUCB collapses.
+The committee recovers, and the reset variant loses less accuracy at each drift.}
+\label{fig:r0}
+\end{figure*}
+
 \subsection{Forgetting}
-% table 2 + recovery curves
-\subsection{Exploration ablation}
-\subsection{Input representation}
+
+Table~\ref{tab:results} gives every configuration. We state each pre-registered hypothesis
+and what the runs show.
+
+\paragraph{H1: discounting alone shortens recovery, most on partial drift.} Half
+confirmed. With $\rho = 0.9999$ adaptation time falls from 264,000 to 149,000 rounds on R0
+and from 87,000 to 43,000 on R3. On the primary metric the picture is weaker: regret area
+improves by 11\% on R0 (38.4 to 34.3) and gets slightly worse on R3 (28.2 to 29.0). The
+reason is visible in the stationary column. Discounting stops EXP3 from ever committing to
+the best model, which costs 2.9 points of accuracy at $\rho = 0.9999$ and 3.9 points at
+$\rho = 0.999$. Adaptation time is measured against each policy's own plateau, so a policy
+with a lower plateau reaches it sooner. Overall accuracy on both drifting streams is lower
+with discounting than without. We predicted the largest gain on R3 and found none there.
+
+\paragraph{H2: a reset shortens recovery, at a cost in false alarms.} The first half is
+confirmed and the cost did not appear. The reset lowers regret area by 15\% on R0 (38.4 to
+32.8) and adaptation time by 32\% (264,000 to 179,000). On R3 adaptation time falls by
+47\% (87,000 to 46,000) and regret area by 2\% (28.2 to 27.5), a difference of about two
+standard deviations with 3 seeds. The detector raised an alarm after every one of the 18
+drifts in these runs and none anywhere else, including 3,000,000 stationary rounds, so
+stationary accuracy is identical to the baseline. The reset is the only variant that
+improves overall accuracy on both drifting streams (71.4 to 72.6 on R0, 73.6 to 73.9 on
+R3). Figure~\ref{fig:r3} shows the partial-drift case.
+
+\paragraph{H3: reset plus discount beats either alone.} Refuted. The combination is worse
+than the reset alone on every column, and on R3 it has the highest regret area of all
+NeuralBandit3 variants (32.6). Once a detector handles the abrupt change, discounting
+contributes only its stationary cost.
+
+\begin{figure}
+\includegraphics[width=\columnwidth]{figures/fig_r3_zoom}
+\caption{R3, first drift: two classes covering 55\% of the rows swap at round 300,000.}
+\label{fig:r3}
+\end{figure}
+
+\subsection{Reading the recovery curves}
+
+Figure~\ref{fig:r0} qualifies the headline number of the original paper. After a full
+relabelling, NeuralBandit3 is back within a few points of its plateau in a few tens of
+thousands of rounds. The long adaptation times come from the tail: accuracy keeps
+climbing slowly for hundreds of thousands of rounds, and a 2-point criterion against the
+pre-drift plateau is met late. The reset acts on the first part, by cutting the depth of
+the dip, which is why its gain in regret area is clearer than a comparison of adaptation
+times alone would suggest.
+
 \subsection{Cost}
 
+All NeuralBandit3 variants run at about 250 microseconds per round in NumPy on one laptop
+core, against 55 for LinUCB. The two forgetting mechanisms add one scalar multiplication
+of the weight table and a handful of scalar operations per round, which is not measurable
+against the network updates.
+
 \section{Limitations}
-% one dataset family, no regret bound, detector thresholds tuned on the same streams
+
+The study uses one dataset, three seeds per configuration, and two abrupt drift patterns.
+Gradual drift and noisy rewards, where a detector that waits for a cliff should do worse
+and discounting may do better, were planned and not run. The detector's zero false alarms
+is an observation about these streams, with deterministic rewards, and not a guarantee.
+The swapped pair in R3 was chosen for its size, and a swap of two rare classes would be
+close to invisible in the reward stream. LinUCB was not tuned. Contextual Thompson
+sampling, the Banditron and NeuralBandit2 from the original comparison were not
+reproduced. The method has no regret bound, as in the original. Finally, the reproduction
+exceeds the published accuracy by 4.7 points, which means our pinned choices differ from
+the 2014 implementation in ways we could not identify.
 
 \section{Conclusion}
+
+Forgetting helps a neural bandit committee recover from drift, but the two ways of
+forgetting are not equivalent. A change-point reset is free when nothing changes and
+shortens recovery when something does. Discounting pays a permanent price for the same
+benefit and adds nothing once the reset is in place. The practical recommendation for
+NeuralBandit3 is the reset alone. The reproduction also shows that the importance-weighted
+update needs care in practice: as written, its exploration steps are large enough to stop
+the networks from learning.
+
+\paragraph{Code.} \url{https://github.com/shiven-samant/neuralbandit-pp}. Every table entry
+and figure is regenerated by \texttt{scripts/run\_matrix.py} and
+\texttt{scripts/make\_figures.py}.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{refs}
