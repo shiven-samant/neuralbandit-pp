@@ -1,0 +1,70 @@
+import numpy as np
+
+from nbpp.algorithms import UniformRandom
+from nbpp.evaluation import metrics, streams
+from nbpp.evaluation.runner import run
+
+
+def labels(regime, n=3000, seed=0, **kw):
+    X, y = streams.make_synthetic(n=500)
+    return np.array([r.label for r in streams.Stream(X, y, regime=regime, seed=seed, **kw).rounds(n)])
+
+
+def test_bins94_shape():
+    rng = np.random.default_rng(0)
+    X = np.concatenate([rng.normal(size=(1000, 10)), rng.integers(0, 2, size=(1000, 44))], axis=1)
+    B = streams.encode_bins94(X)
+    assert B.shape == (1000, 94)
+    # each continuous column lights exactly one of its 5 bins
+    assert np.all(B[:, :50].reshape(1000, 10, 5).sum(axis=2) == 1)
+
+
+def test_stream_is_reproducible():
+    assert np.array_equal(labels("r2", period=1000, ramp=400), labels("r2", period=1000, ramp=400))
+    assert not np.array_equal(labels("r0", seed=0), labels("r0", seed=1))
+
+
+def test_r0_shifts_every_class():
+    X, y = streams.make_synthetic(n=500)
+    s = streams.Stream(X, y, regime="r0", period=500)
+    got = np.array([r.label for r in s.rounds(1000)])
+    base = y[s.order]
+    assert np.array_equal(got[:500], base)
+    assert np.array_equal(got[500:], (base + 1) % 7)
+
+
+def test_r3_moves_two_classes_only():
+    X, y = streams.make_synthetic(n=500)
+    s = streams.Stream(X, y, regime="r3", period=500)
+    assert np.sum(s._perm(1) != s._perm(0)) == 2
+
+
+def test_r2_ramps():
+    X, y = streams.make_synthetic(n=500)
+    s = streams.Stream(X, y, regime="r2", period=500, ramp=400)
+    got = np.array([r.label for r in s.rounds(1000)])
+    new = (y[s.order] + 1) % 7
+    early, late = np.mean(got[500:600] == new[:100]), np.mean(got[800:900] == new[300:400])
+    assert early < late
+    assert np.array_equal(got[900:], new[400:])
+
+
+def test_uniform_run_and_metrics():
+    X, y = streams.make_synthetic(n=2000)
+    s = streams.Stream(X, y, regime="r1", period=5000)
+    out = run(UniformRandom(s.n_features, s.n_actions), s, 20_000)
+    assert abs(out["correct"].mean() - 1 / 7) < 0.02
+    assert out["drift_times"] == [5000, 10000, 15000]
+    # r1 flips about 10% of rewards
+    assert abs(np.mean(out["correct"] != out["reward"]) - 0.1) < 0.02
+    area = metrics.post_drift_regret_area(out["correct"], out["drift_times"], horizon=2000, window=1000)
+    assert abs(area - 2000 * 6 / 7) < 100
+
+
+def test_adaptation_time():
+    # perfect, then wrong for 300 rounds after the drift at 1000, then perfect again
+    c = np.ones(3000, dtype=np.int8)
+    c[1000:1300] = 0
+    t = metrics.adaptation_time(c, 1000, window=100, plateau=500, tol=0.02)
+    assert 380 <= t <= 400
+    assert metrics.window_accuracy(c, 100)[999] == 1.0
