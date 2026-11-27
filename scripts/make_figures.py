@@ -15,7 +15,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 FIG = ROOT / "paper/figures"
 EVERY = 2000
-PERIOD = {"r0": 500_000, "r3": 300_000}
+PERIOD = {"r0": 500_000, "r1": 500_000, "r2": 500_000, "r3": 300_000}
 ORDER = ["linucb", "nb3", "nb3 +discount .9999", "nb3 +discount .999", "nb3 +reset",
          "nb3 +discount .999 +reset", "nb3 literal 1/P update"]
 COLOR = dict(zip(ORDER, ["#888888", "#1f77b4", "#9ecae1", "#2ca02c", "#ff7f0e", "#d62728", "#000000"]))
@@ -33,7 +33,7 @@ def table(df):
         g = df[(df.variant == v) & (df.stream == "stationary")]
         r["stationary acc % (last 100k)"] = ms(g, "acc_last_100k", 100)
         r["stationary false alarms"] = ms(g, "alarms", 1, 1)
-        for s in ("r0", "r3"):
+        for s in ("r0", "r3", "r1", "r2"):
             g = df[(df.variant == v) & (df.stream == s)]
             r[f"{s} post-drift regret area (k)"] = ms(g, "post_drift_regret_area", 1e-3)
             r[f"{s} adaptation time (k rounds)"] = ms(g, "adaptation_time", 1e-3)
@@ -44,25 +44,33 @@ def table(df):
         rows.append(r)
     t = pd.DataFrame(rows).set_index("variant")
     (ROOT / "results/table.md").write_text(t.to_markdown() + "\n")
-    # the paper's table: fewer columns than table.md so it fits a two-column page
-    cols = [("stationary", "acc_last_100k", 100), ("r0", "post_drift_regret_area", 1e-3), ("r0", "adaptation_time", 1e-3),
-            ("r0", "acc_overall", 100), ("r3", "post_drift_regret_area", 1e-3), ("r3", "adaptation_time", 1e-3),
-            ("r3", "acc_overall", 100)]
-    lines = [r"\begin{tabular}{lrrrrrrr}", r"\toprule",
-             r" & stationary & \multicolumn{3}{c}{R0: all classes shift} & \multicolumn{3}{c}{R3: two classes swap} \\",
-             r"\cmidrule(lr){3-5}\cmidrule(lr){6-8}",
-             r"policy & acc.\ \% & regret area & adapt.\ time & acc.\ \% & regret area & adapt.\ time & acc.\ \% \\",
-             r"\midrule"]
-    for v in ORDER:
-        cells = [ms(df[(df.variant == v) & (df.stream == s)], c, k).replace("±", r"$\pm$") for s, c, k in cols]
-        lines.append(" & ".join([v.replace("nb3", "NB3").replace("linucb", "LinUCB")] + cells) + r" \\")
-    lines += [r"\bottomrule", r"\end{tabular}"]
-    (FIG / "table_results.tex").write_text("\n".join(lines) + "\n")
+    tex_table(df, "table_results", ("r0", "R0: all classes shift"), ("r3", "R3: two classes swap"), stationary=True)
+    tex_table(df, "table_results_hard", ("r1", "R1: R0 with 10\\% reward noise"), ("r2", "R2: R0 phased in over 100k rounds"))
     return t
 
 
+def tex_table(df, name, left, right, stationary=False):
+    """the paper's tables: two streams side by side, fewer columns than table.md."""
+    cols = [(st, c, k) for st, _ in (left, right)
+            for c, k in (("post_drift_regret_area", 1e-3), ("adaptation_time", 1e-3), ("acc_overall", 100))]
+    if stationary:
+        cols = [("stationary", "acc_last_100k", 100)] + cols
+    n0 = 2 + stationary
+    head = (" & stationary" if stationary else "") + f" & \\multicolumn{{3}}{{c}}{{{left[1]}}} & \\multicolumn{{3}}{{c}}{{{right[1]}}} \\\\"
+    sub = "policy" + (" & acc.\\ \\%" if stationary else "") + " & regret area & adapt.\\ time & acc.\\ \\%" * 2 + " \\\\"
+    lines = [f"\\begin{{tabular}}{{l{'r' * len(cols)}}}", "\\toprule", head,
+             f"\\cmidrule(lr){{{n0}-{n0 + 2}}}\\cmidrule(lr){{{n0 + 3}-{n0 + 5}}}", sub, "\\midrule"]
+    for v in ORDER:
+        if not stationary and v == "nb3 literal 1/P update":
+            continue
+        cells = [ms(df[(df.variant == v) & (df.stream == st)], c, k).replace("±", "$\\pm$") for st, c, k in cols]
+        lines.append(" & ".join([v.replace("nb3", "NB3").replace("linucb", "LinUCB")] + cells) + " \\\\")
+    lines += ["\\bottomrule", "\\end{tabular}"]
+    (FIG / f"{name}.tex").write_text("\n".join(lines) + "\n")
+
+
 def curves(df, npz, stream, variants, name, xlim=None):
-    fig, ax = plt.subplots(figsize=(7, 3.2))
+    fig, ax = plt.subplots(figsize=(7, 3.6) if xlim is None and stream != "stationary" else (4.6, 3.4))
     for v in variants:
         runs = [npz[k] for k in npz.files if k.split("|")[0] == v and k.split("|")[1] == stream]
         if not runs:
@@ -90,7 +98,9 @@ def main():
     npz = np.load(ROOT / "results/curves.npz")
     print(table(df).to_string())
     curves(df, npz, "stationary", ["linucb", "nb3", "nb3 +reset", "nb3 literal 1/P update"], "fig_stationary")
-    for s in ("r0", "r3"):
+    for s in ("r0", "r3", "r1", "r2"):
+        if not (df.stream == s).any():
+            continue
         curves(df, npz, s, ORDER[:6], f"fig_{s}")
         curves(df, npz, s, ORDER[:6], f"fig_{s}_zoom", xlim=(PERIOD[s] / 1000 - 20, PERIOD[s] / 1000 + 200))
 

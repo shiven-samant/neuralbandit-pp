@@ -26,7 +26,7 @@ The full plan, hypotheses and ablation table are in [docs/brief.md](docs/brief.m
 | paper | first full draft, `paper/main.tex` |
 | nb1 / nb2, cts, banditron | not done (cut) |
 | replay, ensemble exploration, single modern network, embedding contexts | not done (cut) |
-| regimes r1 (noisy) and r2 (gradual) | implemented in the stream, not run |
+| regimes r1 (noisy) and r2 (gradual) | done, 36 more runs (93 total) |
 
 ## Results
 
@@ -39,6 +39,10 @@ Mean over 3 seeds; full table in [results/table.md](results/table.md).
 | nb3 + discount .9999 | 74.8 | 34.3 | 149.3 | 29.0 | 43.2 |
 | nb3 + reset | 77.7 | 32.8 | 178.7 | 27.5 | 46.0 |
 | nb3 + discount .999 + reset | 73.8 | 35.8 | 183.6 | 32.6 | 72.1 |
+
+On r1 (10% reward noise) the reset makes no difference (regret area 33.8k vs 33.9k). On r2
+(drift phased in over 100k rounds) it fires 6.7 times per run for 2 drifts and is slightly
+worse (46.2k vs 44.8k). Forgetting helps only when the drift is abrupt and rewards are noise-free.
 
 ## Reproduction notes
 
