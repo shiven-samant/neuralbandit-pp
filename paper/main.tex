@@ -85,7 +85,8 @@ divides that step by $P_t(k_t)$ so that its expectation equals the full-informat
 update.
 
 \paragraph{EXP3.} Given $M$ experts, EXP3 keeps a weight $w^m$ per expert, draws expert
-$m$ with probability $p^m = (1-\gamma_{\text{model}})\,w^m/\sum_i w^i + \gamma_{\text{model}}/M$,
+$m$ with probability
+\[ p^m = (1-\gamma_{\text{model}})\,\frac{w^m}{\sum_i w^i} + \frac{\gamma_{\text{model}}}{M}, \]
 and multiplies the drawn expert's weight by $\exp(\gamma_{\text{model}}\, y / (p^m M))$.
 
 \paragraph{NeuralBandit3.} A model is one hyperparameter setting. NeuralBandit3 runs one
