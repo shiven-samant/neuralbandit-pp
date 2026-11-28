@@ -239,9 +239,14 @@ implementation those steps saturate the sigmoid units of every model for that ac
 After 1,000,000 stationary rounds the literal version reaches 58.1\% $\pm$ 2.6, and in a
 500,000-round check it stayed within a few points of the majority-class rate of 49\%. Without the division
 the same code reaches 77.7\%. We therefore use the unweighted update everywhere else and
-report the literal version as its own row. We cannot tell from the paper whether the 2014
-implementation clipped or normalized this step; the gap to its reported 73\% suggests it
-did not behave like our literal version.
+report the literal version as its own row. The first author's public PyTorch reimplementation of the base algorithm, released in
+2020,\footnote{\url{https://github.com/rallesiardo/NeuralBandit}} agrees with this
+choice: it minimizes the squared error of the played action's score with no division by
+the action's probability. That code is not the 2014 experiment code (it trains a single
+network with momentum and has no committee or drift), so it does not settle what the
+original experiments ran, but it is the only implementation from the authors that we
+could find, and the gap between our literal version and the reported 73\% points the
+same way.
 
 \begin{figure}
 \includegraphics[width=\columnwidth]{figures/fig_stationary}
