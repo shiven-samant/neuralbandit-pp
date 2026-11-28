@@ -49,6 +49,8 @@ worse (46.2k vs 44.8k). Forgetting helps only when the drift is abrupt and rewar
 - The paper divides each network step by the played action's probability. Implemented
   literally this reaches 58.1% after 1M stationary rounds; without the division, 77.7%.
   The unweighted update is the default (`importance_weighted=False`).
+  The first author's 2020 PyTorch reimplementation (github.com/rallesiardo/NeuralBandit,
+  base algorithm only) also uses a plain squared-error update with no division.
 - Each action's EXP3 credits its drawn model with the played reward (`credit="all"`).
 - Bin edges are quantiles of the full dataset; every unit has a bias.
 - R3 swaps classes 1 and 2 (0-indexed), 55% of rows, every 300k rounds.
