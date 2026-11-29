@@ -10,7 +10,7 @@ forgetting on purpose (discounted EXP3, change-point resets, short replay) and m
 at equal compute, how much of the recovery comes from forgetting and how much from
 uncertainty-driven exploration.
 
-The full plan, hypotheses and ablation table are in [docs/brief.md](docs/brief.md).
+The hypotheses, results and limitations are in the paper ([paper/main.tex](paper/main.tex)); notes on the original paper are in [docs/paper-notes.md](docs/paper-notes.md).
 
 ## Status
 
@@ -70,7 +70,7 @@ configs/          one yaml per run / table row
 scripts/          run.py (one config), later run_matrix and make_figures
 tests/            harness tests, no download needed
 paper/            acm sigconf source
-docs/             project brief and notes on the original paper
+docs/             notes on the original paper
 ```
 
 ## Run
