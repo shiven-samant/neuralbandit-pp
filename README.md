@@ -6,9 +6,9 @@ NeuralBandit (Allesiardo, Féraud and Bouneffouf, 2014, [arXiv:1409.8191](https:
 
 **Thesis.** After a concept drift the original committee needs 75,000 to 350,000 rounds to
 recover, because neither the EXP3 weights nor the networks forget. This project adds
-forgetting on purpose (discounted EXP3, change-point resets, short replay) and measures,
-at equal compute, how much of the recovery comes from forgetting and how much from
-uncertainty-driven exploration.
+forgetting on purpose in two forms, discounted EXP3 weights and a change-point reset
+(Page-Hinkley), and measures on four drift regimes when each one helps and what it costs
+when nothing drifts.
 
 The hypotheses, results and limitations are in the paper ([paper/main.tex](paper/main.tex)); notes on the original paper are in [docs/paper-notes.md](docs/paper-notes.md).
 
@@ -61,13 +61,13 @@ worse (46.2k vs 44.8k). Forgetting helps only when the drift is abrupt and rewar
 ```
 nbpp/
   algorithms/     policies behind one act/update interface
-  models/         network bodies (mlp, batched committee)
-  exploration/    epsilon-greedy, ensemble thompson
-  nonstationary/  exp3, discounted exp3, page-hinkley, replay
-  llm/            row-to-sentence serialization, cached embeddings
-  evaluation/     streams, run loop, metrics, plots
+  models/         batched committee of one-hidden-layer networks
+  exploration/    empty (ensemble exploration was cut)
+  nonstationary/  exp3, discounted exp3, page-hinkley
+  llm/            empty (embedding contexts were cut)
+  evaluation/     streams, run loop, metrics
 configs/          one yaml per run / table row
-scripts/          run.py (one config), later run_matrix and make_figures
+scripts/          run.py (one config), run_matrix.py, run_extra.py, make_figures.py
 tests/            harness tests, no download needed
 paper/            acm sigconf source
 docs/             notes on the original paper
