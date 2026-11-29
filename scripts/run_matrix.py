@@ -35,6 +35,10 @@ VARIANTS = {
     "nb3 +discount .999 +reset": ("nb3", {"rho": 0.999, "reset": True}),
     "nb3 literal 1/P update": ("nb3", {"importance_weighted": True}),
 }
+## detector sensitivity: the reset row at other page-hinkley thresholds (50 is the default above).
+## looked up by `one`, run by scripts/run_extra.py, never part of the main table
+PH_THRESHOLDS = [25, 100, 200, 400]
+SWEEP = {f"nb3 +reset thr {h}": ("nb3", {"reset": True, "ph_threshold": float(h)}) for h in PH_THRESHOLDS}
 ## stream label -> (regime, stream args, rounds)
 STREAMS = {
     "stationary": ("r0", {"period": 10**9}, 1_000_000),
@@ -59,7 +63,7 @@ def data():
 
 def one(job):
     variant, stream_name, seed = job
-    key, args = VARIANTS[variant]
+    key, args = {**VARIANTS, **SWEEP}[variant]
     regime, sargs, rounds = STREAMS[stream_name]
     X, y = data()
     stream = streams.Stream(X, y, regime=regime, seed=seed, **sargs)
