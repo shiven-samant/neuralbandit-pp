@@ -19,7 +19,7 @@ The hypotheses, results and limitations are in the paper ([paper/main.tex](paper
 | policy interface, run loop | done |
 | streams r0 (paper), r1 (noisy), r2 (gradual), r3 (partial) | done, tested on synthetic data |
 | metrics (post-drift regret area, adaptation time, cumulative regret) | done |
-| nb3 reproduction (stationary 77.7%, paper 73%) | done |
+| nb3 reproduction (stationary 77.6%, paper 73%) | done |
 | linucb baseline (72.0%, paper 72%) | done |
 | forgetting: discounted exp3, page-hinkley reset | done |
 | results matrix: 7 variants x 3 streams x 3 seeds (57 runs) | done, `results/summary.csv` |
@@ -27,34 +27,42 @@ The hypotheses, results and limitations are in the paper ([paper/main.tex](paper
 | nb1 / nb2, cts, banditron | not done (cut) |
 | replay, ensemble exploration, single modern network, embedding contexts | not done (cut) |
 | regimes r1 (noisy) and r2 (gradual) | done, 36 more runs (93 total) |
+| seeds 3 and 4 for every row (5 seeds total) | done, 62 more runs, `scripts/run_extra.py seeds` |
+| page-hinkley threshold sweep (25 to 400) | done, 60 runs, `results/sweep.csv` |
 
 ## Results
 
-Mean over 3 seeds; full table in [results/table.md](results/table.md).
+Mean over 5 seeds; full table in [results/table.md](results/table.md).
 
 | policy | stationary acc % | r0 regret area (k) | r0 adaptation (k rounds) | r3 regret area (k) | r3 adaptation (k rounds) |
 |---|---|---|---|---|---|
-| linucb | 72.0 | 86.2 | 419.6 | 58.2 | 170.0 |
-| nb3 | 77.7 | 38.4 | 263.7 | 28.2 | 87.0 |
-| nb3 + discount .9999 | 74.8 | 34.3 | 149.3 | 29.0 | 43.2 |
-| nb3 + reset | 77.7 | 32.8 | 178.7 | 27.5 | 46.0 |
-| nb3 + discount .999 + reset | 73.8 | 35.8 | 183.6 | 32.6 | 72.1 |
+| linucb | 72.0 | 85.9 | 428.3 | 58.7 | 177.2 |
+| nb3 | 77.6 | 39.3 | 241.5 | 28.4 | 85.1 |
+| nb3 + discount .9999 | 75.0 | 34.3 | 151.4 | 28.8 | 42.5 |
+| nb3 + reset | 77.6 | 32.8 | 173.1 | 27.6 | 47.8 |
+| nb3 + discount .999 + reset | 73.7 | 35.8 | 188.5 | 32.5 | 72.9 |
 
-On r1 (10% reward noise) the reset makes no difference (regret area 33.8k vs 33.9k). On r2
-(drift phased in over 100k rounds) it fires 6.7 times per run for 2 drifts and is slightly
-worse (46.2k vs 44.8k). Forgetting helps only when the drift is abrupt and rewards are noise-free.
+On r1 (10% reward noise) the reset makes no difference (regret area 34.0k vs 34.2k). On r2
+(drift phased in over 100k rounds) it fires 6.6 times per run for 2 drifts and is slightly
+worse (46.3k vs 44.9k, in all 5 seeds). Forgetting helps only when the drift is abrupt and
+rewards are noise-free.
+
+Threshold sweep ([results/table_sweep.md](results/table_sweep.md), 3 seeds): with the
+Page-Hinkley threshold at 25, 50, 100, 200 and 400 the r0 gain is the same (32.8k to 33.3k
+vs 38.4k) and the r2 loss stays (45.9k to 47.0k vs 44.8k), so neither is a tuning accident.
+At 25 the detector raises false alarms; at 400 it starts to miss partial drifts.
 
 ## Reproduction notes
 
 - The paper divides each network step by the played action's probability. Implemented
-  literally this reaches 58.1% after 1M stationary rounds; without the division, 77.7%.
+  literally this reaches 55.5% after 1M stationary rounds; without the division, 77.6%.
   The unweighted update is the default (`importance_weighted=False`).
   The first author's 2020 PyTorch reimplementation (github.com/rallesiardo/NeuralBandit,
   base algorithm only) also uses a plain squared-error update with no division.
 - Each action's EXP3 credits its drawn model with the played reward (`credit="all"`).
 - Bin edges are quantiles of the full dataset; every unit has a bias.
 - R3 swaps classes 1 and 2 (0-indexed), 55% of rows, every 300k rounds.
-- Page-Hinkley slack 0.02, threshold 50, not tuned. LinUCB alpha 1, not tuned.
+- Page-Hinkley slack 0.02, threshold 50, chosen before any run; the sweep came after. LinUCB alpha 1, not tuned.
 
 ## Layout
 
@@ -81,7 +89,9 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e ".[de
 .venv/bin/python scripts/run.py configs/smoke.yaml        # seconds, synthetic data
 .venv/bin/python scripts/run.py configs/r0_uniform.yaml   # downloads covertype to data/
 .venv/bin/python scripts/run_matrix.py 8                 # the 57-run matrix, about 40 min on 8 cores
-.venv/bin/python scripts/make_figures.py                 # table + figures from results/
+.venv/bin/python scripts/run_extra.py seeds 8            # seeds 3 and 4 for every row
+.venv/bin/python scripts/run_extra.py sweep 8            # detector threshold sweep
+.venv/bin/python scripts/make_figures.py                 # tables + figures from results/
 ```
 
 Every stream is seeded on its own, so two policies run with the same regime and seed see
