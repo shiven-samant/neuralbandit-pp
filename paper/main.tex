@@ -16,7 +16,7 @@ NeuralBandit (Allesiardo, F\'eraud and Bouneffouf, 2014) solves the contextual b
 problem with one small neural network per action, trained online, and uses EXP3 to choose
 among a committee of networks with different hyperparameters. Its weakest reported result
 is recovery from concept drift, which takes 75,000 to 350,000 rounds, because neither the
-EXP3 weights nor the networks ever forget. We reproduce NeuralBandit3 on the Forest Cover
+EXP3 weights nor the networks ever forget. We reproduce NeuralBandit1, NeuralBandit2 and NeuralBandit3 on the Forest Cover
 Type benchmark and test two ways of forgetting on purpose: discounting the EXP3 weights,
 and a change-point detector that resets the weights and re-initializes the worst networks.
 With five seeds per configuration, the result depends on the kind of drift. When the
@@ -55,7 +55,8 @@ learned until gradient steps slowly overwrite it. Nothing in the method forgets.
 This paper asks whether forgetting on purpose fixes that, and at what price. We make three
 contributions.
 \begin{itemize}
-\item A reproduction of NeuralBandit3 and LinUCB on the original protocol, with seeds,
+\item A reproduction of NeuralBandit1, NeuralBandit2, NeuralBandit3 and LinUCB on the
+  original protocol, with seeds,
   confidence bands and every unspecified choice pinned (Section~\ref{sec:repro}). The
   reproduction surfaces one issue with the importance-weighted update.
 \item Two forgetting mechanisms added to the committee, discounted EXP3 and a
@@ -90,7 +91,13 @@ $m$ with probability
 \[ p^m = (1-\gamma_{\text{model}})\,\frac{w^m}{\sum_i w^i} + \frac{\gamma_{\text{model}}}{M}, \]
 and multiplies the drawn expert's weight by $\exp(\gamma_{\text{model}}\, y / (p^m M))$.
 
-\paragraph{NeuralBandit3.} A model is one hyperparameter setting. NeuralBandit3 runs one
+\paragraph{NeuralBandit2.} A model is one hyperparameter setting, that is, one
+NeuralBandit1 with its own hidden size and learning rate. NeuralBandit2 runs $M$ models
+side by side and a single EXP3 instance over them. Each round it draws one model, lets
+that model score every action and choose as in NeuralBandit1, updates the networks of all
+$M$ models for the played action, and credits the drawn model with the reward.
+
+\paragraph{NeuralBandit3.} NeuralBandit3 runs one
 EXP3 instance per action over the $M$ models. Each round it draws one model per action,
 scores each action with its drawn model's network, plays as in NeuralBandit1, and updates
 the networks of all $M$ models for the played action. Because the choice of model is made
@@ -192,11 +199,12 @@ each relabelling phased in, so that over the 100,000 rounds after a drift point 
 growing fraction of rounds uses the new labels. All randomness of a stream comes from its own seed, so every policy sees the same
 contexts and the same drift times for a given seed.
 
-\paragraph{Policies.} NeuralBandit3 uses the original committee of 15 models, hidden sizes
+\paragraph{Policies.} NeuralBandit2 and NeuralBandit3 use the original committee of 15 models, hidden sizes
 $\{1, 5, 25, 50, 100\}$ times learning rates $\{0.01, 0.1, 1\}$, with $\gamma = 0.005$ and
 $\gamma_{\text{model}} = 0.1$. All NeuralBandit3 variants evaluate 22 networks and update
 15 per round, with 365,001 parameters, so the comparison between them is compute-matched
-by construction. LinUCB uses disjoint linear models with $\alpha = 1$, not tuned.
+by construction. NeuralBandit1 is run once for each of the 15 settings, on the
+stationary stream with 3 seeds. LinUCB uses disjoint linear models with $\alpha = 1$, not tuned.
 
 \paragraph{Metrics.} With $a_t$ the accuracy over the trailing 10,000 rounds:
 \emph{post-drift regret area} is $\sum (1 - a_t)$ over the 100,000 rounds after a drift,
@@ -233,6 +241,34 @@ paper. NeuralBandit3 reaches 77.6\%, above the reported 73\%
 LinUCB collapses at the first drift and after 4 of the 10 drifts never returns to
 its earlier level, while NeuralBandit3 recovers in 241,000 rounds on average, inside the
 published range of 75,000 to 350,000 (Figure~\ref{fig:r0}).
+
+\paragraph{NeuralBandit2 against NeuralBandit3.} The original paper reports 76\% for
+NeuralBandit2 and 73\% for NeuralBandit3 on the stationary stream, and finds
+NeuralBandit3 the more robust of the two under drift. We reproduce both orderings with
+smaller gaps. On the stationary stream NeuralBandit2 reaches 78.3\% against 77.6\%, and
+it is ahead in all 5 seeds. On R0 the order flips: NeuralBandit3 has the lower post-drift
+regret area, 39.3 against 45.8, in 4 of 5 seeds, and with 10\% reward noise (R1) it is
+both lower and far less variable, 34.2 $\pm$ 0.4 against 39.9 $\pm$ 3.0
+(Tables~\ref{tab:results} and~\ref{tab:hard}). On the gradual drift R2 the
+two have the same regret area, but NeuralBandit2 does not return to its earlier level
+after 4 of its 10 drifts, which never happens to NeuralBandit3. On the partial drift R3 its regret area is also higher, 30.0 against 28.4, in all 5
+seeds, although its adaptation time, which is measured against each policy's own
+pre-drift level, is shorter (61,000 rounds against 85,000).
+
+\paragraph{NeuralBandit1 and the value of the committee.} Table~\ref{tab:nb1} runs each
+of the 15 committee members alone. Accuracy ranges from 69.2\% to 79.4\%, and every
+setting with learning rate 0.01 stays near 70\%. The best single network, 100 hidden
+units with learning rate 1, beats both committees, by 1.1 and 1.8 points. The committee
+therefore does not improve on the best setting; what it buys is getting within 2 points
+of it without knowing in advance which setting that is, which is the original paper's
+argument for it.
+
+\begin{table}
+\caption{NeuralBandit1 alone: accuracy (\%) over the last 100,000 stationary rounds for
+each hidden size and learning rate $\eta$. Mean $\pm$ standard deviation over 3 seeds.}
+\label{tab:nb1}
+\input{figures/table_nb1}
+\end{table}
 
 \paragraph{The importance-weighted update.} Implemented as written, the update divides
 each step by the probability of the played action. On an exploration round that
@@ -409,8 +445,8 @@ alarms on the stationary stream is an observation about these streams and not a 
 Only one noise level and one ramp length were run.
 The swapped pair in R3 was chosen for its size, and a swap of two rare classes would be
 close to invisible in the reward stream. LinUCB was not tuned. Contextual Thompson
-sampling, the Banditron and NeuralBandit2 from the original comparison were not
-reproduced. The method has no regret bound, as in the original. Finally, the reproduction
+sampling and the Banditron from the original comparison were not
+reproduced. The forgetting mechanisms were added to NeuralBandit3 only. The method has no regret bound, as in the original. Finally, the reproduction
 exceeds the published accuracy by 4.6 points, which means our pinned choices differ from
 the 2014 implementation in ways we could not identify.
 
