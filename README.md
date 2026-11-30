@@ -24,7 +24,9 @@ The hypotheses, results and limitations are in the paper ([paper/main.tex](paper
 | forgetting: discounted exp3, page-hinkley reset | done |
 | results matrix: 7 variants x 3 streams x 3 seeds (57 runs) | done, `results/summary.csv` |
 | paper | first full draft, `paper/main.tex` |
-| nb1 / nb2, cts, banditron | not done (cut) |
+| nb2 reproduction (stationary 78.3%, paper 76%), all 5 streams, 5 seeds | done, 25 runs, `scripts/run_extra.py repro` |
+| nb1, one run per committee setting (stationary 69.2% to 79.4%) | done, 45 runs, `results/nb1.csv` |
+| cts, banditron | not done (cut) |
 | replay, ensemble exploration, single modern network, embedding contexts | not done (cut) |
 | regimes r1 (noisy) and r2 (gradual) | done, 36 more runs (93 total) |
 | seeds 3 and 4 for every row (5 seeds total) | done, 62 more runs, `scripts/run_extra.py seeds` |
@@ -37,6 +39,7 @@ Mean over 5 seeds; full table in [results/table.md](results/table.md).
 | policy | stationary acc % | r0 regret area (k) | r0 adaptation (k rounds) | r3 regret area (k) | r3 adaptation (k rounds) |
 |---|---|---|---|---|---|
 | linucb | 72.0 | 85.9 | 428.3 | 58.7 | 177.2 |
+| nb2 | 78.3 | 45.8 | 257.1 | 30.0 | 60.5 |
 | nb3 | 77.6 | 39.3 | 241.5 | 28.4 | 85.1 |
 | nb3 + discount .9999 | 75.0 | 34.3 | 151.4 | 28.8 | 42.5 |
 | nb3 + reset | 77.6 | 32.8 | 173.1 | 27.6 | 47.8 |
@@ -46,6 +49,12 @@ On r1 (10% reward noise) the reset makes no difference (regret area 34.0k vs 34.
 (drift phased in over 100k rounds) it fires 6.6 times per run for 2 drifts and is slightly
 worse (46.3k vs 44.9k, in all 5 seeds). Forgetting helps only when the drift is abrupt and
 rewards are noise-free.
+
+NeuralBandit2 against NeuralBandit3: the paper's two orderings reproduce with smaller gaps.
+nb2 is ahead on the stationary stream (78.3% vs 77.6%, all 5 seeds; paper 76% vs 73%) and
+nb3 is more robust to drift (r0 regret area 39.3k vs 45.8k, 4 of 5 seeds). NeuralBandit1
+alone ([results/table_nb1.md](results/table_nb1.md), 3 seeds) ranges from 69.2% to 79.4%
+across the 15 settings; the best single network beats both committees by 1 to 2 points.
 
 Threshold sweep ([results/table_sweep.md](results/table_sweep.md), 3 seeds): with the
 Page-Hinkley threshold at 25, 50, 100, 200 and 400 the r0 gain is the same (32.8k to 33.3k
@@ -91,6 +100,8 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e ".[de
 .venv/bin/python scripts/run_matrix.py 8                 # the 57-run matrix, about 40 min on 8 cores
 .venv/bin/python scripts/run_extra.py seeds 8            # seeds 3 and 4 for every row
 .venv/bin/python scripts/run_extra.py sweep 8            # detector threshold sweep
+.venv/bin/python scripts/run_extra.py repro 8            # neuralbandit2 on every stream
+.venv/bin/python scripts/run_extra.py nb1 8              # neuralbandit1, one run per setting
 .venv/bin/python scripts/make_figures.py                 # tables + figures from results/
 ```
 
