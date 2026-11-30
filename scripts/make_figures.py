@@ -39,7 +39,8 @@ def table(df):
             r[f"{s} adaptation time (k rounds)"] = ms(g, "adaptation_time", 1e-3)
             r[f"{s} acc % overall"] = ms(g, "acc_overall", 100)
         g = df[df.variant == v]
-        r["us/round"] = ms(g, "us_per_round", 1, 0)
+        ## timing from seeds 0-2 only: the seed 3-4 batch shared the machine and ran several times slower
+        r["us/round (seeds 0-2)"] = ms(g[g.seed < 3], "us_per_round", 1, 0)
         r["n seeds"] = int(df[df.variant == v].groupby("stream").seed.nunique().min()) if len(g) else 0
         rows.append(r)
     t = pd.DataFrame(rows).set_index("variant")
@@ -67,6 +68,33 @@ def tex_table(df, name, left, right, stationary=False):
         lines.append(" & ".join([v.replace("nb3", "NB3").replace("linucb", "LinUCB")] + cells) + " \\\\")
     lines += ["\\bottomrule", "\\end{tabular}"]
     (FIG / f"{name}.tex").write_text("\n".join(lines) + "\n")
+
+
+def sweep_table(df):
+    """detector sensitivity: the reset row at each page-hinkley threshold, seeds 0-2 for every row."""
+    path = ROOT / "results/sweep.csv"
+    if not path.exists():
+        return
+    sw = pd.read_csv(path)
+    base = df[df.seed < 3]
+    rows = [("no reset", base[base.variant == "nb3"])]
+    for h in (25, 50, 100, 200, 400):
+        g = base[base.variant == "nb3 +reset"] if h == 50 else sw[sw.variant == f"nb3 +reset thr {h}"]
+        rows.append((f"$\\lambda = {h}$" + (" (default)" if h == 50 else ""), g))
+    lines = ["\\begin{tabular}{lrrrrrrr}", "\\toprule",
+             " & \\multicolumn{4}{c}{regret area} & \\multicolumn{2}{c}{alarms per run} & stationary \\\\",
+             "\\cmidrule(lr){2-5}\\cmidrule(lr){6-7}",
+             "threshold & R0 & R3 & R1 & R2 & R2 & false, R1 & acc.\\ \\% \\\\", "\\midrule"]
+    md = ["| threshold | r0 area (k) | r3 area (k) | r1 area (k) | r2 area (k) | r2 alarms/run | r1 false alarms/run | stationary acc % |", "|---|---|---|---|---|---|---|---|"]
+    for label, g in rows:
+        st = lambda s: g[g.stream == s]
+        cells = [ms(st(s), "post_drift_regret_area", 1e-3) for s in ("r0", "r3", "r1", "r2")]
+        cells += [f"{st('r2').alarms.mean():.1f}", f"{st('r1').false_alarms.mean():.1f}", ms(st("stationary"), "acc_last_100k", 100)]
+        lines.append(" & ".join([label] + [c.replace("±", "$\\pm$") for c in cells]) + " \\\\")
+        md.append("| " + " | ".join([label.replace("$", "").replace("\\lambda = ", "")] + cells) + " |")
+    lines += ["\\bottomrule", "\\end{tabular}"]
+    (FIG / "table_sweep.tex").write_text("\n".join(lines) + "\n")
+    (ROOT / "results/table_sweep.md").write_text("\n".join(md) + "\n")
 
 
 def curves(df, npz, stream, variants, name, xlim=None):
@@ -97,6 +125,7 @@ def main():
     df = pd.read_csv(ROOT / "results/summary.csv")
     npz = np.load(ROOT / "results/curves.npz")
     print(table(df).to_string())
+    sweep_table(df)
     curves(df, npz, "stationary", ["linucb", "nb3", "nb3 +reset", "nb3 literal 1/P update"], "fig_stationary")
     for s in ("r0", "r3", "r1", "r2"):
         if not (df.stream == s).any():
