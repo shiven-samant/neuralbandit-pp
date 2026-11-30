@@ -16,9 +16,10 @@ ROOT = Path(__file__).resolve().parent.parent
 FIG = ROOT / "paper/figures"
 EVERY = 2000
 PERIOD = {"r0": 500_000, "r1": 500_000, "r2": 500_000, "r3": 300_000}
-ORDER = ["linucb", "nb3", "nb3 +discount .9999", "nb3 +discount .999", "nb3 +reset",
+ORDER = ["linucb", "nb2", "nb3", "nb3 +discount .9999", "nb3 +discount .999", "nb3 +reset",
          "nb3 +discount .999 +reset", "nb3 literal 1/P update"]
-COLOR = dict(zip(ORDER, ["#888888", "#1f77b4", "#9ecae1", "#2ca02c", "#ff7f0e", "#d62728", "#000000"]))
+COLOR = dict(zip(ORDER, ["#888888", "#9467bd", "#1f77b4", "#9ecae1", "#2ca02c", "#ff7f0e", "#d62728", "#000000"]))
+DRIFT_ROWS = ORDER[:-1]  # every row that was run on the drifting streams
 
 
 def ms(g, col, scale=1.0, nd=1):
@@ -65,7 +66,7 @@ def tex_table(df, name, left, right, stationary=False):
         if not stationary and v == "nb3 literal 1/P update":
             continue
         cells = [ms(df[(df.variant == v) & (df.stream == st)], c, k).replace("±", "$\\pm$") for st, c, k in cols]
-        lines.append(" & ".join([v.replace("nb3", "NB3").replace("linucb", "LinUCB")] + cells) + " \\\\")
+        lines.append(" & ".join([v.replace("nb3", "NB3").replace("nb2", "NB2").replace("linucb", "LinUCB")] + cells) + " \\\\")
     lines += ["\\bottomrule", "\\end{tabular}"]
     (FIG / f"{name}.tex").write_text("\n".join(lines) + "\n")
 
@@ -97,6 +98,28 @@ def sweep_table(df):
     (ROOT / "results/table_sweep.md").write_text("\n".join(md) + "\n")
 
 
+def nb1_table():
+    """neuralbandit1 alone, one run per committee member: stationary accuracy by hidden size and learning rate."""
+    path = ROOT / "results/nb1.csv"
+    if not path.exists():
+        return
+    nb1 = pd.read_csv(path)
+    nb1["hidden"] = nb1.variant.str.extract(r"h(\d+)").astype(int)
+    nb1["lr"] = nb1.variant.str.extract(r"lr([\d.]+)").astype(float)
+    lrs, hs = sorted(nb1.lr.unique()), sorted(nb1.hidden.unique())
+    cell = lambda h, l: ms(nb1[(nb1.hidden == h) & (nb1.lr == l)], "acc_last_100k", 100)
+    lines = ["\\begin{tabular}{r" + "r" * len(lrs) + "}", "\\toprule",
+             "hidden units & " + " & ".join(f"$\\eta = {l:g}$" for l in lrs) + " \\\\", "\\midrule"]
+    md = ["| hidden units | " + " | ".join(f"lr {l:g}" for l in lrs) + " |", "|---|" + "---|" * len(lrs)]
+    for h in hs:
+        cells = [cell(h, l) for l in lrs]
+        lines.append(" & ".join([str(h)] + [c.replace("±", "$\\pm$") for c in cells]) + " \\\\")
+        md.append("| " + " | ".join([str(h)] + cells) + " |")
+    lines += ["\\bottomrule", "\\end{tabular}"]
+    (FIG / "table_nb1.tex").write_text("\n".join(lines) + "\n")
+    (ROOT / "results/table_nb1.md").write_text("\n".join(md) + "\n")
+
+
 def curves(df, npz, stream, variants, name, xlim=None):
     fig, ax = plt.subplots(figsize=(7, 3.6) if xlim is None and stream != "stationary" else (4.6, 3.4))
     for v in variants:
@@ -126,12 +149,13 @@ def main():
     npz = np.load(ROOT / "results/curves.npz")
     print(table(df).to_string())
     sweep_table(df)
-    curves(df, npz, "stationary", ["linucb", "nb3", "nb3 +reset", "nb3 literal 1/P update"], "fig_stationary")
+    nb1_table()
+    curves(df, npz, "stationary", ["linucb", "nb2", "nb3", "nb3 +reset", "nb3 literal 1/P update"], "fig_stationary")
     for s in ("r0", "r3", "r1", "r2"):
         if not (df.stream == s).any():
             continue
-        curves(df, npz, s, ORDER[:6], f"fig_{s}")
-        curves(df, npz, s, ORDER[:6], f"fig_{s}_zoom", xlim=(PERIOD[s] / 1000 - 20, PERIOD[s] / 1000 + 200))
+        curves(df, npz, s, DRIFT_ROWS, f"fig_{s}")
+        curves(df, npz, s, DRIFT_ROWS, f"fig_{s}_zoom", xlim=(PERIOD[s] / 1000 - 20, PERIOD[s] / 1000 + 200))
 
 
 if __name__ == "__main__":

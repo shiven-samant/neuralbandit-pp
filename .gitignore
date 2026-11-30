@@ -10,6 +10,10 @@ results/*
 !results/summary.csv
 !results/curves.npz
 !results/table.md
+!results/sweep.csv
+!results/table_sweep.md
+!results/nb1.csv
+!results/table_nb1.md
 # dataset + embedding caches
 data/
 # latex build products
