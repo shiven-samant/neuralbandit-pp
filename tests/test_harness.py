@@ -71,10 +71,12 @@ def test_adaptation_time():
 
 
 def test_policies_learn_synthetic():
-    from nbpp.algorithms import LinUCB, NeuralBandit3
+    from nbpp.algorithms import LinUCB, NeuralBandit1, NeuralBandit2, NeuralBandit3
 
     X, y = streams.make_synthetic(n=3000, n_features=10, n_actions=4)
     for make in (lambda s: LinUCB(s.n_features, s.n_actions, alpha=0.5),
+                 lambda s: NeuralBandit1(s.n_features, s.n_actions, hidden=25, lr=1.0, gamma=0.05),
+                 lambda s: NeuralBandit2(s.n_features, s.n_actions, hidden=(5, 25), lrs=(0.1, 1.0), gamma=0.05),
                  lambda s: NeuralBandit3(s.n_features, s.n_actions, hidden=(5, 25), lrs=(0.1, 1.0), gamma=0.05)):
         s = streams.Stream(X, y, regime="r0", period=10**9)
         out = run(make(s), s, 15_000)
@@ -100,3 +102,18 @@ def test_discounted_exp3_forgets():
         for _ in range(200):
             exp3.update(lw, np.array([0]), exp3.probs(lw, 0.1), 1.0, 0.1, rho)
     assert plain[0, 1] < disc[0, 1] < 0
+
+
+def test_nb2_has_one_exp3_and_nb1_one_model():
+    from nbpp.algorithms import NeuralBandit1, NeuralBandit2, NeuralBandit3
+
+    nb1, nb2, nb3 = (P(10, 4) for P in (NeuralBandit1, NeuralBandit2, NeuralBandit3))
+    assert nb1.logw.shape == (1, 1) and nb2.logw.shape == (1, 15) and nb3.logw.shape == (4, 15)
+    # same committee, so the same number of weights as nb3
+    assert nb2.net.n_params() == nb3.net.n_params()
+    # only the drawn model's weight moves
+    x = np.ones(10)
+    a = nb2.act(x)
+    drawn = nb2._last[3][0]
+    nb2.update(x, a, 1.0)
+    assert np.flatnonzero(nb2.logw[0] == 0).tolist() == [drawn]

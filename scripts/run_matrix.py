@@ -39,6 +39,10 @@ VARIANTS = {
 ## looked up by `one`, run by scripts/run_extra.py, never part of the main table
 PH_THRESHOLDS = [25, 100, 200, 400]
 SWEEP = {f"nb3 +reset thr {h}": ("nb3", {"reset": True, "ph_threshold": float(h)}) for h in PH_THRESHOLDS}
+## the rest of the original paper's family, run by scripts/run_extra.py repro.
+## nb2 goes into the main table on every stream; nb1 is one row per committee member, stationary only
+REPRO = {"nb2": ("nb2", {})}
+NB1 = {f"nb1 h{h} lr{l:g}": ("nb1", {"hidden": h, "lr": l}) for h in (1, 5, 25, 50, 100) for l in (0.01, 0.1, 1.0)}
 ## stream label -> (regime, stream args, rounds)
 STREAMS = {
     "stationary": ("r0", {"period": 10**9}, 1_000_000),
@@ -63,7 +67,7 @@ def data():
 
 def one(job):
     variant, stream_name, seed = job
-    key, args = {**VARIANTS, **SWEEP}[variant]
+    key, args = {**VARIANTS, **SWEEP, **REPRO, **NB1}[variant]
     regime, sargs, rounds = STREAMS[stream_name]
     X, y = data()
     stream = streams.Stream(X, y, regime=regime, seed=seed, **sargs)
