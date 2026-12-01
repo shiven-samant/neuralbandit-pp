@@ -19,8 +19,7 @@ def load_data(cfg):
     if cfg["dataset"] == "synthetic":
         return streams.make_synthetic(seed=0)
     X, y = streams.load_covertype(str(ROOT / "data"))
-    encode = {"bins94": streams.encode_bins94, "raw54": streams.encode_raw54}[cfg["context"]]
-    return encode(X), y
+    return streams.encode_bins94(X), y
 
 
 def main(path):

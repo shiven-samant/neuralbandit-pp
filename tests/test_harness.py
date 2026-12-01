@@ -94,6 +94,20 @@ def test_reset_fires_after_a_drift_not_before():
     assert pol.alarms and min(pol.alarms) > 12_000 and min(pol.alarms) < 14_000
 
 
+def test_reset_halves_can_be_switched_off():
+    from nbpp.algorithms import NeuralBandit3
+
+    # (switches, exp3 weights back to uniform?, models re-initialized per action)
+    for kw, uniform, n_reinit in (({}, True, 5), ({"reinit_frac": 0.0}, True, 0), ({"reset_weights": False}, False, 5)):
+        pol = NeuralBandit3(10, 4, reset=True, **kw)
+        pol.logw[:] = -np.arange(15.0)
+        before = pol.net.W1.copy()
+        pol._forget()
+        assert bool(np.all(pol.logw == 0)) == uniform
+        changed = (np.abs(pol.net.W1 - before).sum(axis=(2, 3)) > 0).sum(axis=0)
+        assert changed.tolist() == [n_reinit] * 4
+
+
 def test_discounted_exp3_forgets():
     from nbpp.nonstationary import exp3
 

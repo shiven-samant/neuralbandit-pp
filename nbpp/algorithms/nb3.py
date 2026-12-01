@@ -6,8 +6,9 @@ gamma 0.005, gamma_model 0.1. with rho = 1 and reset = False this is the reprodu
 two pinned choices, both measured on the stationary stream (see README, "reproduction notes"):
   importance_weighted = False   the paper divides each step by the played action's probability.
                                 on an exploration round that is a x1400 step, which saturates the
-                                sigmoids for good: accuracy stays at the majority-class rate (0.49).
-                                without the division nb3 reaches the paper's 73%.
+                                sigmoid outputs: after 1m rounds accuracy is 55.5%, a few points
+                                above the majority-class rate. without the division nb3 reaches 77.6%
+                                (the paper reports 73%).
   credit = "all"                every action's exp3 credits its drawn model with the played reward
                                 ("played" = only the played action's exp3; it learns slower).
 
@@ -15,6 +16,10 @@ switches (the project's contribution):
   rho < 1   discounted exp3
   reset     page-hinkley on the reward stream; on alarm the exp3 weights go back to uniform and
             the worst third of each action's models is re-initialized
+
+the two halves of the reset can be switched off one at a time, for the ablation:
+  reinit_frac = 0        only the exp3 weights are reset, no network is touched
+  reset_weights = False  only the networks are re-initialized, the exp3 weights are kept
 """
 from itertools import product
 
@@ -29,7 +34,7 @@ from nbpp.nonstationary.page_hinkley import PageHinkley
 class NeuralBandit3(Policy):
     def __init__(self, n_features, n_actions, seed=0, hidden=(1, 5, 25, 50, 100), lrs=(0.01, 0.1, 1.0),
                  gamma=0.005, gamma_model=0.1, rho=1.0, reset=False, ph_delta=0.02, ph_threshold=50.0,
-                 reinit_frac=1 / 3, importance_weighted=False, credit='all'):
+                 reinit_frac=1 / 3, reset_weights=True, importance_weighted=False, credit='all'):
         super().__init__(n_features, n_actions, seed)
         grid = list(product(hidden, lrs))
         self.net = Committee(n_features, n_actions, [h for h, _ in grid], [l for _, l in grid], self.rng)
@@ -38,6 +43,7 @@ class NeuralBandit3(Policy):
         self.logw = np.zeros((n_actions, self.M))  # one exp3 per action
         self.detector = PageHinkley(ph_delta, ph_threshold) if reset else None
         self.n_reinit = int(self.M * reinit_frac)
+        self.reset_weights = reset_weights
         self.alarms = []
         self.importance_weighted, self.credit = importance_weighted, credit
         self.t = 0
@@ -71,7 +77,8 @@ class NeuralBandit3(Policy):
         for k in range(self.n_actions):
             for m in np.argsort(self.logw[k])[: self.n_reinit]:
                 self.net.init_net(int(m), k)
-        self.logw[:] = 0.0
+        if self.reset_weights:
+            self.logw[:] = 0.0
         self.detector.reset()
 
     def cost(self):

@@ -1,4 +1,4 @@
-"""the metrics fixed in brief section 5. all take the per-round 0/1 `correct` array."""
+"""the paper's metrics. all take the per-round 0/1 `correct` array."""
 import numpy as np
 
 

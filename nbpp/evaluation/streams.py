@@ -1,6 +1,6 @@
-"""the bandit streams: a labelled dataset played in a loop, with the brief's drift regimes.
+"""the bandit streams: a labelled dataset played in a loop, with four drift regimes.
 
-regimes (brief section 3):
+regimes:
   r0  paper protocol: reward 1[correct], circular shift of all classes every `period`
   r1  r0 plus the reward flipped with probability `noise`
   r2  gradual drift: the new labelling applies to a growing fraction of rounds over `ramp`
@@ -35,7 +35,7 @@ def encode_bins94(X: np.ndarray) -> np.ndarray:
     """the paper's context: each continuous column into 5 equal-frequency one-hot bins, 50 + 44 = 94.
 
     the exact bin edges of the 2014 run are not published; these are the quantile edges of the
-    full dataset. this is a pinned choice and belongs in the paper's pinned-choices table.
+    full dataset (one of the paper's pinned choices).
     """
     parts = []
     for j in range(N_CONTINUOUS):
@@ -45,14 +45,6 @@ def encode_bins94(X: np.ndarray) -> np.ndarray:
         parts.append(np.eye(N_BINS, dtype=np.float32)[idx])
     parts.append(X[:, N_CONTINUOUS:].astype(np.float32))
     return np.concatenate(parts, axis=1)
-
-
-def encode_raw54(X: np.ndarray) -> np.ndarray:
-    """the 54 raw columns with the continuous ones standardized (the raw-54 table row)."""
-    out = X.astype(np.float32).copy()
-    c = out[:, :N_CONTINUOUS]
-    out[:, :N_CONTINUOUS] = (c - c.mean(0)) / (c.std(0) + 1e-8)
-    return out
 
 
 def make_synthetic(n: int = 5000, n_features: int = 20, n_actions: int = 7, seed: int = 0):

@@ -14,6 +14,11 @@ results/*
 !results/table_sweep.md
 !results/nb1.csv
 !results/table_nb1.md
+!results/ablation.csv
+!results/table_ablation.md
+!results/table_excess.md
+!results/table_recovery.md
+!results/saturation.md
 # dataset + embedding caches
 data/
 # latex build products

@@ -43,6 +43,18 @@ SWEEP = {f"nb3 +reset thr {h}": ("nb3", {"reset": True, "ph_threshold": float(h)
 ## nb2 goes into the main table on every stream; nb1 is one row per committee member, stationary only
 REPRO = {"nb2": ("nb2", {})}
 NB1 = {f"nb1 h{h} lr{l:g}": ("nb1", {"hidden": h, "lr": l}) for h in (1, 5, 25, 50, 100) for l in (0.01, 0.1, 1.0)}
+## the best single network of that grid on the stationary stream. it also goes on every drifting
+## stream (scripts/run_extra.py single), to see what the committee is worth when the labels move
+SINGLE = "nb1 h100 lr1"
+## what the reset is made of, run by scripts/run_extra.py ablate on r0 and r3: the exp3 weights
+## alone, the network re-initialization alone, and the reset with the milder discount (the main
+## table only combines the reset with rho = .999)
+ABLATE = {
+    "nb3 +reset, weights only": ("nb3", {"reset": True, "reinit_frac": 0.0}),
+    "nb3 +reset, re-init only": ("nb3", {"reset": True, "reset_weights": False}),
+    "nb3 +discount .9999 +reset": ("nb3", {"rho": 0.9999, "reset": True}),
+}
+ABLATE_STREAMS = ["r0", "r3"]
 ## stream label -> (regime, stream args, rounds)
 STREAMS = {
     "stationary": ("r0", {"period": 10**9}, 1_000_000),
@@ -67,7 +79,7 @@ def data():
 
 def one(job):
     variant, stream_name, seed = job
-    key, args = {**VARIANTS, **SWEEP, **REPRO, **NB1}[variant]
+    key, args = {**VARIANTS, **SWEEP, **REPRO, **NB1, **ABLATE}[variant]
     regime, sargs, rounds = STREAMS[stream_name]
     X, y = data()
     stream = streams.Stream(X, y, regime=regime, seed=seed, **sargs)
